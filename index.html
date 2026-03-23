@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HEXDLE - 6-Letter Word Game</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Outfit:wght@300;400;600;700;800&display=swap');
+
+  :root {
+    --bg: #0f1118;
+    --surface: #1a1d2e;
+    --border: #2a2d42;
+    --text: #e8e6f0;
+    --text-dim: #6b6b8d;
+    --correct: #38b764;
+    --present: #d4a029;
+    --absent: #3a3a5c;
+    --key-bg: #2a2d42;
+    --key-text: #c8c6d6;
+    --accent: #7c5cfc;
+    --accent-glow: rgba(124, 92, 252, 0.3);
+    --tile-size: 62px;
+    --gap: 6px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Outfit', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* Subtle grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      linear-gradient(rgba(124,92,252,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,92,252,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    padding: 28px 20px 12px;
+    width: 100%;
+    max-width: 520px;
+  }
+
+  h1 {
+    font-family: 'Space Mono', monospace;
+    font-size: 2rem;
+    letter-spacing: 0.35em;
+    font-weight: 700;
+    background: linear-gradient(135deg, #7c5cfc, #c084fc, #7c5cfc);
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 4s ease infinite;
+  }
+
+  @keyframes shimmer {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  .subtitle {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  .attempts-bar {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    margin: 14px 0 6px;
+  }
+
+  .attempt-pip {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+
+  .attempt-pip.used {
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent-glow);
+  }
+
+  .attempt-pip.failed {
+    background: #e04060;
+  }
+
+  /* Board */
+  #board {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-rows: repeat(8, var(--tile-size));
+    gap: var(--gap);
+    margin: 10px 0 18px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: repeat(6, var(--tile-size));
+    gap: var(--gap);
+  }
+
+  .tile {
+    width: var(--tile-size);
+    height: var(--tile-size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Space Mono', monospace;
+    font-size: 1.5rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    border: 2px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
+    transition: border-color 0.15s, transform 0.1s;
+    user-select: none;
+  }
+
+  .tile.filled {
+    border-color: var(--text-dim);
+    animation: pop 0.1s ease;
+  }
+
+  .tile.active-row {
+    border-color: var(--border);
+  }
+
+  @keyframes pop {
+    50% { transform: scale(1.08); }
+  }
+
+  .tile.correct {
+    background: var(--correct);
+    border-color: var(--correct);
+    color: #fff;
+  }
+
+  .tile.present {
+    background: var(--present);
+    border-color: var(--present);
+    color: #fff;
+  }
+
+  .tile.absent {
+    background: var(--absent);
+    border-color: var(--absent);
+    color: #8888a8;
+  }
+
+  .tile.reveal {
+    animation: flip 0.5s ease forwards;
+  }
+
+  @keyframes flip {
+    0% { transform: scaleY(1); }
+    50% { transform: scaleY(0); }
+    100% { transform: scaleY(1); }
+  }
+
+  .tile.shake {
+    animation: shake 0.4s ease;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+
+  .tile.bounce {
+    animation: bounce 0.6s ease;
+  }
+
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-18px); }
+    60% { transform: translateY(-6px); }
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 24px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 100;
+    text-align: center;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Keyboard */
+  #keyboard {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 20px;
+  }
+
+  .kb-row {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .key {
+    height: 52px;
+    min-width: 34px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 6px;
+    background: var(--key-bg);
+    color: var(--key-text);
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-transform: uppercase;
+    transition: background 0.15s, transform 0.1s, color 0.15s;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .key:active { transform: scale(0.93); }
+
+  .key.wide { min-width: 60px; font-size: 0.7rem; letter-spacing: 0.05em; }
+
+  .key.correct { background: var(--correct); color: #fff; }
+  .key.present { background: var(--present); color: #fff; }
+  .key.absent { background: #252540; color: #555570; }
+
+  /* New game button */
+  #new-game {
+    display: none;
+    margin: 12px 0 24px;
+    padding: 12px 32px;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    z-index: 1;
+  }
+
+  #new-game:hover {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 20px var(--accent-glow);
+  }
+
+  /* Responsive */
+  @media (max-width: 420px) {
+    :root {
+      --tile-size: 50px;
+      --gap: 5px;
+    }
+    h1 { font-size: 1.5rem; }
+    .key { height: 46px; min-width: 28px; font-size: 0.75rem; }
+    .key.wide { min-width: 50px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>HEXDLE</h1>
+  <div class="subtitle">6 letters &middot; 8 attempts</div>
+  <div class="attempts-bar" id="attempts-bar"></div>
+</header>
+
+<div id="board"></div>
+
+<div id="toast"></div>
+
+<button id="new-game" onclick="initGame()">NEW GAME</button>
+
+<div id="keyboard"></div>
+
+<script>
+// ── Word list (common 6-letter words) ──
+const WORDS = [
+  "abroad","absorb","accent","accept","access","across","acting","action",
+  "active","actual","advice","afford","agenda","agrees","almost",
+  "amount","animal","annual","answer","anyway","appeal","appear","around",
+  "artist","asleep","aspect","assume","attack","august","author","avenue",
+  "backed","ballet","barely","battle","beauty","became","become","before",
+  "behalf","behind","belong","beside","better","beyond","bishop",
+  "border","boring","bother","bottom","bought","branch","breath","bridge",
+  "bright","broken","bronze","budget","bundle","burden","bureau","buried",
+  "button","called","camera","cancel","carbon","career","castle",
+  "caught","caused","center","chance","change","chapel","charge",
+  "chosen","church","circle","closed","closer","coffee",
+  "colony","colour","column","combat","comedy","coming","commit","comply",
+  "copper","corner","costly","cotton","county","couple","course",
+  "create","credit","crisis","custom","damage","dancer",
+  "danger","dealer","debate","decade","decide","deeply","defeat","defend",
+  "define","degree","demand","depend","deploy","deputy","desert",
+  "design","desire","detail","detect","device","devote","dialog","differ",
+  "dinner","direct","divide","doctor","domain","donate","double","dragon",
+  "driven","driver","during","easily","eating","editor","effect","effort",
+  "eighth","either","eleven","emerge","empire","enable","ending","endure",
+  "energy","engage","engine","enough","ensure","entire","entity","equity",
+  "escape","estate","ethnic","evolve","exceed","except","excess","excite",
+  "excuse","exempt","exists","exotic","expand","expect","expert","export",
+  "expose","extend","extent","fabric","facing","factor","failed","fairly",
+  "fallen","family","famous","farmer","faster","father","fathom","fellow",
+  "female","figure","filing","filter","finger","finish","fiscal","flower",
+  "flying","follow","forced","forest","forget","formal","format","former",
+  "fossil","foster","fought","fourth","frozen","galaxy","garden","gather",
+  "gender","gentle","gently","gifted","giving","gladly","global","golden",
+  "govern","growth","guided","guitar","handle","happen","hardly","having",
+  "headed","health","height","helped","hidden","highly","honest",
+  "honour","hoping","housed","hunter","ignore","impact","import","impose",
+  "income","indeed","indoor","inform","injury","insect","inside","insist",
+  "intact","intend","invest","island","itself","jersey","jockey","joined",
+  "junior","justly","keeper","kidney","killed","kindly","knight","ladder",
+  "landed","lately","latest","launch","lawyer","layout","leader","league",
+  "leaned","legacy","lender","length","lesson","letter","lifted","linger",
+  "liquid","listen","little","lively","living","locate","locked","lonely",
+  "longer","looked","losing","lovely","lowest","luxury","magnet","maiden",
+  "mainly","manage","manner","marble","margin","marked","market","master",
+  "matter","medium","member","memory","mental","mentor","merely","method",
+  "middle","mighty","mining","minute","mirror","mobile","modern",
+  "modest","moment","mostly","mother","motion","moving","murder","museum",
+  "mutual","myself","namely","narrow","nation","native","nature","nearby",
+  "neatly","needle","nicely","ninety","nobody","normal","notice","notion",
+  "number","object","obtain","occurs","offend","office","online","oppose",
+  "option","orange","origin","outfit","output","oxford","packed",
+  "palace","parade","parent","partly","patent","patrol","patron",
+  "paused","paying","pencil","people","period","permit","person","phrase",
+  "picked","pillar","planet","player","plenty","pocket","poetry",
+  "police","policy","polite","poorly","portal","poster","potent","powder",
+  "prayer","prefer","pretty","prince","prison","profit","proper","proven",
+  "public","pulled","punish","purely","pursue","puzzle","rabbit",
+  "racing","raised","random","ranger","rarely","rather","rating","reader",
+  "really","reason","recall","recent","record","reduce","reform","regard",
+  "regime","region","reject","relate","relief","remain","remedy","remote",
+  "remove","render","rental","repair","repeat","report","rescue","resign",
+  "resist","resort","result","retail","retain","retire","return","reveal",
+  "review","revolt","reward","ripple","rising","ritual",
+  "robust","rocket","rotate","rubber","ruling","runner","rushed",
+  "sacred","safely","salary","sample","saving","scheme","school","screen",
+  "scroll","search","season","second","secret","sector","secure","select",
+  "seller","senior","series","served","settle","severe","shield","should",
+  "shrank","signal","silent","silver","simple","simply","singer","single",
+  "sister","sketch","slight","slowly","smooth","social","socket","solely",
+  "solemn","solved","sought","source","speech","spirit","spoken","spouse",
+  "spread","spring","square","stable","status","steady","stolen","stored",
+  "strain","strand","stream","street","stress","strict","strike","string",
+  "stroke","strong","struck","studio","submit","subtle","sudden","suffer",
+  "summer","summit","supply","surely","survey","switch","symbol","syntax",
+  "system","tackle","talent","target","temple","tenant","tender","tenure",
+  "terror","thanks","thirty","though","thread","threat","throat","throne",
+  "thrown","ticket","timber","timing","tissue","tomato","tongue",
+  "toward","traced","travel","treaty","tribal","tricky",
+  "triple","trophy","tunnel","twelve","twenty","typing","unable","unfair",
+  "unique","united","unlike","unlock","unpaid","unrest","unseen","update",
+  "uphold","urgent","useful","utmost","vacuum","valley","varied","vastly",
+  "vendor","verbal","verify","versus","vessel","victim","violet","vision",
+  "visual","volume","voyage","wander","warmth","weapon",
+  "weekly","weight","wholly","wicked","widely","window","winner","winter",
+  "wisdom","within","wonder","worker","worthy","writer","yellow","zenith"
+];
+
+// ── Valid guesses: we'll accept any 6-letter alphabetic input ──
+let answer, currentRow, currentCol, gameOver, guesses;
+
+const board = document.getElementById('board');
+const toastEl = document.getElementById('toast');
+const newGameBtn = document.getElementById('new-game');
+const attemptsBar = document.getElementById('attempts-bar');
+const keyboardEl = document.getElementById('keyboard');
+
+const keyStates = {};
+
+function initGame() {
+  answer = WORDS[Math.floor(Math.random() * WORDS.length)].toUpperCase();
+  currentRow = 0;
+  currentCol = 0;
+  gameOver = false;
+  guesses = [];
+
+  // Reset key states
+  Object.keys(keyStates).forEach(k => delete keyStates[k]);
+
+  // Build board
+  board.innerHTML = '';
+  for (let r = 0; r < 8; r++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    for (let c = 0; c < 6; c++) {
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      tile.id = `t${r}-${c}`;
+      row.appendChild(tile);
+    }
+    board.appendChild(row);
+  }
+
+  // Build attempts bar
+  attemptsBar.innerHTML = '';
+  for (let i = 0; i < 8; i++) {
+    const pip = document.createElement('div');
+    pip.className = 'attempt-pip';
+    pip.id = `pip-${i}`;
+    attemptsBar.appendChild(pip);
+  }
+
+  // Build keyboard
+  buildKeyboard();
+  newGameBtn.style.display = 'none';
+}
+
+function buildKeyboard() {
+  const rows = [
+    ['Q','W','E','R','T','Y','U','I','O','P'],
+    ['A','S','D','F','G','H','J','K','L'],
+    ['ENTER','Z','X','C','V','B','N','M','⌫']
+  ];
+
+  keyboardEl.innerHTML = '';
+  rows.forEach(row => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'kb-row';
+    row.forEach(key => {
+      const btn = document.createElement('button');
+      btn.className = 'key' + (key.length > 1 ? ' wide' : '');
+      btn.textContent = key;
+      btn.id = `key-${key}`;
+      btn.addEventListener('click', () => handleKey(key));
+      rowEl.appendChild(btn);
+    });
+    keyboardEl.appendChild(rowEl);
+  });
+}
+
+function handleKey(key) {
+  if (gameOver) return;
+
+  if (key === '⌫') {
+    if (currentCol > 0) {
+      currentCol--;
+      const tile = document.getElementById(`t${currentRow}-${currentCol}`);
+      tile.textContent = '';
+      tile.classList.remove('filled');
+    }
+    return;
+  }
+
+  if (key === 'ENTER') {
+    if (currentCol < 6) {
+      showToast('Not enough letters');
+      shakeRow(currentRow);
+      return;
+    }
+    submitGuess();
+    return;
+  }
+
+  if (currentCol < 6) {
+    const tile = document.getElementById(`t${currentRow}-${currentCol}`);
+    tile.textContent = key;
+    tile.classList.add('filled');
+    currentCol++;
+  }
+}
+
+function submitGuess() {
+  let guess = '';
+  for (let c = 0; c < 6; c++) {
+    guess += document.getElementById(`t${currentRow}-${c}`).textContent;
+  }
+
+  guesses.push(guess);
+
+  // Evaluate
+  const result = evaluate(guess, answer);
+
+  // Animate reveal
+  for (let c = 0; c < 6; c++) {
+    const tile = document.getElementById(`t${currentRow}-${c}`);
+    const delay = c * 120;
+
+    setTimeout(() => {
+      tile.classList.add('reveal');
+      setTimeout(() => {
+        tile.classList.add(result[c]);
+        tile.classList.remove('reveal');
+      }, 250);
+    }, delay);
+  }
+
+  // Update keyboard after reveal
+  setTimeout(() => {
+    for (let c = 0; c < 6; c++) {
+      const letter = guess[c];
+      const state = result[c];
+      updateKeyState(letter, state);
+    }
+  }, 6 * 120 + 300);
+
+  // Update pip
+  const pip = document.getElementById(`pip-${currentRow}`);
+  const won = guess === answer;
+
+  setTimeout(() => {
+    pip.classList.add(won ? 'used' : 'used');
+    if (!won && currentRow === 7) pip.classList.add('failed');
+  }, 6 * 120 + 300);
+
+  // Check win/loss
+  const revealDone = 6 * 120 + 400;
+  setTimeout(() => {
+    if (won) {
+      gameOver = true;
+      bounceRow(currentRow);
+      const messages = ['Genius!','Magnificent!','Impressive!','Splendid!','Great!','Nice!','Close one!','Phew!'];
+      showToast(messages[currentRow] || 'You got it!');
+      newGameBtn.style.display = 'block';
+    } else if (currentRow === 7) {
+      gameOver = true;
+      showToast(answer, 4000);
+      newGameBtn.style.display = 'block';
+    } else {
+      currentRow++;
+      currentCol = 0;
+    }
+  }, revealDone);
+}
+
+function evaluate(guess, answer) {
+  const result = Array(6).fill('absent');
+  const ansArr = answer.split('');
+  const guessArr = guess.split('');
+  const used = Array(6).fill(false);
+
+  // Correct first
+  for (let i = 0; i < 6; i++) {
+    if (guessArr[i] === ansArr[i]) {
+      result[i] = 'correct';
+      used[i] = true;
+      guessArr[i] = null;
+    }
+  }
+
+  // Present
+  for (let i = 0; i < 6; i++) {
+    if (guessArr[i] === null) continue;
+    for (let j = 0; j < 6; j++) {
+      if (!used[j] && guessArr[i] === ansArr[j]) {
+        result[i] = 'present';
+        used[j] = true;
+        break;
+      }
+    }
+  }
+
+  return result;
+}
+
+function updateKeyState(letter, state) {
+  const priority = { correct: 3, present: 2, absent: 1 };
+  const current = keyStates[letter];
+  if (!current || priority[state] > priority[current]) {
+    keyStates[letter] = state;
+    const keyEl = document.getElementById(`key-${letter}`);
+    if (keyEl) {
+      keyEl.classList.remove('correct', 'present', 'absent');
+      keyEl.classList.add(state);
+    }
+  }
+}
+
+function shakeRow(row) {
+  const tiles = document.querySelectorAll(`#t${row}-0, #t${row}-1, #t${row}-2, #t${row}-3, #t${row}-4, #t${row}-5`);
+  tiles.forEach(t => {
+    t.classList.add('shake');
+    setTimeout(() => t.classList.remove('shake'), 500);
+  });
+}
+
+function bounceRow(row) {
+  for (let c = 0; c < 6; c++) {
+    const tile = document.getElementById(`t${row}-${c}`);
+    setTimeout(() => tile.classList.add('bounce'), c * 80);
+  }
+}
+
+let toastTimeout;
+function showToast(msg, duration = 1800) {
+  clearTimeout(toastTimeout);
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  toastTimeout = setTimeout(() => toastEl.classList.remove('show'), duration);
+}
+
+// Physical keyboard support
+document.addEventListener('keydown', (e) => {
+  if (gameOver) return;
+  if (e.key === 'Enter') handleKey('ENTER');
+  else if (e.key === 'Backspace') handleKey('⌫');
+  else if (/^[a-zA-Z]$/.test(e.key)) handleKey(e.key.toUpperCase());
+});
+
+// Start
+initGame();
+</script>
+
+</body>
+</html>
